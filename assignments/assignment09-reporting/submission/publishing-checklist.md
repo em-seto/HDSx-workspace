@@ -24,8 +24,8 @@
 - [x] The bibliography file is included.
 - [x] All supporting documentation has been finalized.
 - [ ] Repository access for course staff has been confirmed.
-- [ ] Assignment files have been committed and pushed to GitHub.
-- [ ] The repository link, report path and latest commit hash have been prepared for Canvas submission.
+- [x] Assignment files have been committed and pushed to GitHub.
+- [x] The repository link, report path and latest commit hash have been prepared for Canvas submission.
 
 ## Publishing Decision
 
