@@ -1,0 +1,203 @@
+
+---
+title: "Mean BMI Across Income Groups: A Descriptive NHANES Report"
+subtitle: "Assignment 9 — NHANES Practice Report"
+format:
+  html:
+    embed-resources: true
+    toc: true
+bibliography: references.bib
+execute:
+  warning: false
+  message: false
+  echo: false
+---
+
+## Purpose and Audience
+
+This practice report is intended for students or workers in public health interested in understanding descriptive patterns in BMI across income groups. It provides a reproducible summary of the evidence and identifies limitations that should be considered before using the findings to inform public health decisions.
+
+## Research Question
+
+How does mean BMI differ across income groups among adults aged 20–80 in the prepared NHANES Health Equity classroom dataset?
+
+## Data Source
+
+This report uses the cached classroom dataset located at `examples/nhanes-equity/data/nhanes_equity_v6.csv`. The dataset is derived from publicly available National Health and Nutrition Examination Survey (NHANES) files produced by the CDC and National Center for Health Statistics [@cdc-nhanes].
+
+```{r}
+#| label: load-data
+
+library(tidyverse)
+library(knitr)
+
+candidate_paths <- c(
+  "examples/nhanes-equity/data/nhanes_equity_v6.csv",
+  "../../examples/nhanes-equity/data/nhanes_equity_v6.csv",
+  "../../../examples/nhanes-equity/data/nhanes_equity_v6.csv"
+)
+
+data_path <- candidate_paths[file.exists(candidate_paths)][1]
+
+if (is.na(data_path)) {
+  stop("Could not locate the NHANES classroom dataset.")
+}
+
+nhanes <- read_csv(data_path, show_col_types = FALSE)
+
+stopifnot(
+  all(c("Age", "BMI", "IncomeGroup") %in% names(nhanes))
+)
+```
+
+## Methods
+
+The eligible cohort included adults aged 20–80 years, inclusive, with non-missing age values. Missing BMI and income group values were assessed before excluding records with missing values in either variable from the grouped analysis.
+
+For each income group, the number of included records, mean BMI and standard deviation were calculated. All summaries are unweighted and descriptive.
+
+```{r}
+#| label: define-cohort
+
+analysis_df <- nhanes |>
+  filter(!is.na(Age), Age >= 20, Age <= 80)
+
+complete_df <- analysis_df |>
+  filter(!is.na(BMI), !is.na(IncomeGroup))
+
+missingness <- tibble(
+  Measure = c(
+    "Records in source dataset",
+    "Age-eligible records",
+    "Missing BMI among eligible records",
+    "Missing income group among eligible records",
+    "Excluded from grouped analysis",
+    "Included in grouped analysis"
+  ),
+  Records = c(
+    nrow(nhanes),
+    nrow(analysis_df),
+    sum(is.na(analysis_df$BMI)),
+    sum(is.na(analysis_df$IncomeGroup)),
+    nrow(analysis_df) - nrow(complete_df),
+    nrow(complete_df)
+  )
+)
+
+kable(
+  missingness,
+  caption = "Cohort definition and missingness assessment."
+)
+```
+
+Missing BMI and income group counts may overlap because a record can be missing both variables. The total number excluded is therefore calculated separately.
+
+## Results
+
+```{r}
+#| label: tbl-income-summary
+#| tbl-cap: "Descriptive BMI summary by income group among adults aged 20–80."
+
+income_summary <- complete_df |>
+  group_by(IncomeGroup) |>
+  summarise(
+    n = n(),
+    mean_bmi = mean(BMI),
+    sd_bmi = sd(BMI),
+    .groups = "drop"
+  )
+
+income_summary |>
+  mutate(
+    `Mean BMI (SD)` = sprintf(
+      "%.1f (%.1f)", mean_bmi, sd_bmi
+    )
+  ) |>
+  select(
+    `Income group` = IncomeGroup,
+    `Records (n)` = n,
+    `Mean BMI (SD)`
+  ) |>
+  kable()
+```
+
+```{r}
+#| label: fig-income-bmi
+#| fig-cap: "Unweighted mean BMI by income group among adults aged 20–80 with non-missing BMI and income group values."
+#| fig-width: 8
+#| fig-height: 5
+
+ggplot(
+  income_summary,
+  aes(
+    x = reorder(IncomeGroup, mean_bmi),
+    y = mean_bmi
+  )
+) +
+  geom_col(fill = "#2C7FB8", width = 0.65) +
+  geom_text(
+    aes(label = sprintf("%.1f", mean_bmi)),
+    vjust = -0.5,
+    size = 4
+  ) +
+  scale_y_continuous(
+    limits = c(0, NA),
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Mean BMI across income groups",
+    subtitle = "Adults aged 20–80 | Unweighted descriptive analysis",
+    x = "Income group",
+    y = "Mean BMI (kg/m²)"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+```{r}
+#| label: calculate-key-finding
+
+highest <- income_summary |>
+  slice_max(mean_bmi, n = 1, with_ties = FALSE)
+
+lowest <- income_summary |>
+  slice_min(mean_bmi, n = 1, with_ties = FALSE)
+
+bmi_gap <- highest$mean_bmi - lowest$mean_bmi
+```
+
+### Interpretation
+
+The grouped analysis included `r format(nrow(complete_df), big.mark = ",")` records.
+
+As shown in @tbl-income-summary and @fig-income-bmi, the highest mean BMI was observed in the `r highest$IncomeGroup` group (`r sprintf("%.1f", highest$mean_bmi)` kg/m²), while the lowest mean BMI was observed in the `r lowest$IncomeGroup` group (`r sprintf("%.1f", lowest$mean_bmi)` kg/m²).
+
+The difference between the highest and lowest group means was approximately `r sprintf("%.1f", bmi_gap)` kg/m². This represents an observed descriptive difference within the classroom dataset and does not establish a causal relationship between income and BMI.
+
+## Limitations
+
+- The analysis uses a prepared classroom dataset rather than the original NHANES public-use files.
+- Survey weights and complex survey design are not incorporated. The findings should not be interpreted as nationally representative estimates.
+- Records missing BMI or income group were excluded, which may introduce selection bias if missingness differs systematically between groups.
+- Potential confounding variables, such as age, sex and other socioeconomic factors, were not adjusted for.
+- The analysis combines available survey cycles and does not examine changes over time.
+- BMI is an imperfect measure of individual health and does not directly measure body composition.
+- No statistical significance testing was performed. Observed differences should not be interpreted as evidence of statistically significant or causal effects.
+
+## Plain-Language Summary
+
+Average BMI varied across income groups in the NHANES classroom dataset. These differences provide a starting point for exploring potential socioeconomic patterns in health. However, the analysis does not demonstrate that income causes differences in BMI, and the findings cannot be generalized to the national population.
+
+## Implications and Next Steps
+
+Public health analysts could use these findings to guide further exploration of socioeconomic patterns in health. Future analysis should incorporate appropriate survey weights, investigate missingness, examine potential confounding factors and assess variation across survey cycles before drawing population-level conclusions or making policy recommendations.
+
+## Reproducibility and AI Use
+
+The report was developed using Quarto and R in GitHub Codespaces. All tables, figures and numerical findings are generated directly from the cached dataset using relative file paths.
+
+AI assistance was used to support report development, code drafting and interpretation. Verification procedures are documented separately in `ai-use-note.md` and `grounding-audit.md`.
+
+## References
+
+::: {#refs}
+:::
